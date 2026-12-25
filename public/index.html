@@ -1,0 +1,72 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Relay • Conversation QA</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#202238;font:15px/1.5 Arial,sans-serif}main,header div{max-width:1120px;margin:auto;padding:0 22px}header{background:#171933;color:white}header div,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header div{height:68px}strong{font-size:24px;letter-spacing:-1px}strong b{color:#a99bff}small,p{color:#666d84}header small{color:#c9cce0}h1{letter-spacing:-1.4px;font-size:34px;margin:0}h2{font-size:18px;margin:0 0 14px}main{padding-top:32px;padding-bottom:60px}p{margin:4px 0 14px}button,select,input,textarea{font:inherit;color:inherit;background:white;border:1px solid #dde0eb;border-radius:9px;padding:10px 14px;cursor:pointer}button:hover{border-color:#7054ef;background:#f3efff}.primary,.primary:hover{background:#6046dd;color:white;padding:12px 18px}section,article,dialog{background:white;border:1px solid #e2e4ef;border-radius:16px;padding:22px;margin:16px 0}#stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}article{margin-bottom:0}article:first-child{background:#28264e;color:white}article:first-child small{color:#d7d3fa}big{display:block;font-size:34px;font-weight:bold;letter-spacing:-1px}.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}.split section{margin-bottom:0}.bar{height:9px;border-radius:8px;background:#eeedf7;overflow:hidden;margin:5px 0 12px}.bar div{height:100%;background:#8268ef;border-radius:8px}.item{width:100%;display:grid;grid-template-columns:2fr 1fr 1fr 65px;align-items:center;text-align:left;padding:15px 4px;border:0;border-top:1px solid #eee;border-radius:0;gap:10px}.item small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.item span{min-width:0}em{font:13px Arial;background:#f0effb;color:#5342ab;padding:6px 10px;border-radius:20px;width:fit-content}.Resolved{background:#ddf7ee;color:#087056}.Transferred{background:#fff0da;color:#994910}dialog{width:min(600px,95vw);margin:auto;max-height:90vh}dialog::backdrop{background:#17193380}textarea,pre{width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.6 Arial;cursor:text}pre{background:#f4f5fa;padding:14px;border-radius:10px}summary{cursor:pointer}#list{margin-top:16px}select{max-width:100%}@media(max-width:700px){#stats{grid-template-columns:1fr 1fr}.split{display:block}.item{grid-template-columns:1fr auto}.item span:nth-child(2){display:none}article,section{padding:14px}h1{font-size:29px}input{width:100%}}
+</style>
+<header><div><strong><b>◈</b> Relay</strong><small>Commerce &nbsp; / &nbsp; Conversation QA</small></div></header>
+<main><div class=row><div><h1>Conversation insights</h1><p>Review bot replies and spot opportunities to improve.</p></div><button class=primary onclick="edit()">＋ Analyse conversation</button></div>
+<div class=row><select id=source onchange="render()"><option>Simulated examples</option><option>My reviews</option></select><small id=mode></small></div>
+<div id=stats></div><div class=split><section><h2>Customer intent</h2><div id=bars></div></section><section><h2>Transfer reasons</h2><div id=why></div></section></div>
+<section><div class=row><h2>Review queue</h2><button onclick="batch()">Import CSV</button><input id=q placeholder="Search transcripts" oninput="queue()"><select id=filter onchange="queue()"><option>All outcomes</option><option>Resolved</option><option>Transferred</option><option>Unresolved</option><option>Unclear</option><option>Sales risk</option></select></div><div id=list></div></section>
+<details><summary>How are these reviews scored?</summary><p>Each check earns 25 points for empathy, relevance, a concrete action and a clear outcome or handoff. Rules use English keyword matches and can miss context. AI estimates the same checks. Transfers are recorded separately from confirmed resolutions. Rates use the entire selected dataset. Search only filters the queue. Sales risk flags possible purchase friction. All results require human review.</p></details></main>
+<dialog id=box><div class=row><h2 id=title></h2><button onclick="box.close()">Close</button></div><div id=body></div></dialog>
+<script>
+const examples=`Where is my parcel?|Your parcel arrives tomorrow. Tracking sent by email.|Thanks, that helps
+My order is late again|Sorry, the courier scan is missing. Transferring to a specialist.|
+Can you track my delivery?|Your delivery arrives Friday.|Great
+My parcel is missing|Sorry, please wait.|
+I need delivery before Saturday to buy|Sorry, no delivery estimate available.|
+Can I return these shoes?|Your return pickup is booked for Monday.|Perfect
+My refund is overdue|Sorry, transferring to billing for a payment check.|
+How long does a refund take?|Refunds take 5 days.|Thanks, that helps
+I need an exchange|Exchange pickup is booked.|Great
+My return was denied|Sorry, transferring to a specialist for a policy review.|
+Is the blue tote in stock?|The blue tote is in stock. Here is the link.|Perfect
+Which size should I buy?|I don't know.|
+Can I buy this in red?|Red is out of stock.|
+Is size M available?|Size M is available. Here is the link.|Great
+My payment failed twice|Sorry, transferring to billing for a payment check.|
+Can I pay by UPI?|UPI is available at checkout.|Perfect
+My discount code failed|Please try again.|
+Can I apply a coupon?|Apply your coupon at checkout.|Thanks, that helps
+Cancel my order|Your order is cancelled.|Great
+Change my address|Your address is updated.|Perfect
+I need a human for my order|Transferring to a specialist as requested.|
+Can I cancel after dispatch?|Sorry, transferring for a policy review.|
+My payment failed and I want to buy now|Please wait.|
+Where is my shipment?|Sorry for the delay. Your shipment arrives today.|Thanks, that helps`.split('\n').map(x=>{let [a,b,c]=x.split('|');return 'Customer: '+a+'\nBot: '+b+(c?'\nCustomer: '+c:'')})
+const intents=['Delivery','Returns','Product','Payment','Order changes','Other'],patterns=[/parcel|deliv|courier|track|shipment|late\b/,/return|refund|exchange/,/stock|size|buy|available|tote/,/pay|upi|discount|coupon|checkout/,/cancel|address|order/]
+function rules(t){
+let lines=t.toLowerCase().split('\n'),c=lines.filter(l=>l.startsWith('customer:')).join(' '),b=lines.filter(l=>l.startsWith('bot:')).join(' '),i=[1,3,4,0,2].find(k=>patterns[k].test(c.replace(/order/g,'')))??patterns.findIndex(r=>r.test(c)),h=/transferring|connecting you|escalating/.test(b),r=/great|perfect|thanks, that helps|issue resolved|that worked/.test(lines.at(-1))&&lines.at(-1).startsWith('customer:'),risk=/buy|stock|size|checkout|pay|discount/.test(c)&&!r
+return {t,intent:intents[i]||'Other',tone:/failed|late\b|missing|denied|overdue|angry/.test(c)?'Negative':r?'Positive':'Neutral',out:h?'Transferred':r?'Resolved':'Unclear',reason:h?(/requested/.test(b)?'Customer request':/billing/.test(b)?'Payment verification':/policy/.test(b)?'Policy exception':/scan/.test(b)?'Missing tracking data':'Unspecified'):'',risk,checks:[/sorry|understand|apolog/.test(b),!!patterns[i]?.test(b),/arrives|booked|sent|updated|cancelled|link|checkout|days|transferring/.test(b),h||r],tip:h?'Pass the customer’s request and prior checks to the specialist. Confirm when they will respond.':risk?'Ask what is blocking checkout and offer a verified alternative or a direct purchase link.':r?'Keep the answer concise and confirm whether anything else is needed.':'Give a concrete next step for '+(intents[i]||'this request').toLowerCase()+' and ask whether it solves the issue.',engine:'Rules'}}
+let demo=examples.map(rules),mine=[],data=[]
+const score=x=>x.checks.filter(Boolean).length*25,esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function chart(arr){let counts=Object.create(null);for(let a of arr)counts[a]=(counts[a]||0)+1;return Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([k,n])=>'<div class=row>'+esc(k)+'<b>'+n+'</b></div><div class=bar><div style="width:'+100*n/arr.length+'%"></div></div>').join('')||'No data yet'}
+function render(){data=source.selectedIndex?mine:demo;let n=data.length,rate=o=>n?Math.round(data.filter(x=>x.out===o).length*100/n)+'%':'—'
+mode.textContent=source.selectedIndex?'Session only · Clears on refresh':'24 fictional chats · Rules baseline'
+stats.innerHTML=['Conversations','Resolution rate','Transfer rate','Avg. quality / 100'].map((k,i)=>'<article><small>'+k+'</small><big>'+[n,rate('Resolved'),rate('Transferred'),n?Math.round(data.reduce((a,x)=>a+score(x),0)/n):'—'][i]+'</big></article>').join('')
+bars.innerHTML=chart(data.map(x=>x.intent));why.innerHTML=chart(data.map(x=>x.reason).filter(Boolean));q.value='';filter.selectedIndex=0;queue()}
+function queue(){list.innerHTML=data.map((x,i)=>x.t.toLowerCase().includes(q.value.toLowerCase())&&(!filter.selectedIndex||filter.value===x.out||filter.selectedIndex===4&&x.risk)?'<button class=item onclick="review('+i+')"><span><b>'+esc(x.intent)+'</b><small>'+esc(x.t.split('\n')[0].slice(10))+'</small></span><span>'+esc(x.tone)+'</span><em class='+x.out+'>'+x.out+'</em><b>'+score(x)+' ›</b></button>':'').join('')||'No matching conversations.'}
+function batch(){show('Import CSV','<p>Rules only · Up to 100 rows. Use customer,bot,followup columns. Followup may be blank. One line per conversation.</p><input type=file id=csv accept=".csv"><p id=note></p>')
+csv.onchange=async e=>{
+let f=e.target.files[0];if(!f)return
+if(f.size>500000)return note.textContent='Maximum 500 KB.'
+let rows=(await f.text()).trim().split(/\r?\n/),header=rows.shift()
+let items=rows.map(l=>l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(v=>v.trim().replace(/^"|"$/g,'').replaceAll('""','"')))
+if(header!=='customer,bot,followup'||!items.length||items.length>100||items.some(x=>x.length!==3||!x[0]||!x[1]))return note.textContent='Check CSV format and row count.'
+mine.unshift(...items.map(([a,b,c])=>rules('Customer: '+a+'\nBot: '+b+(c?'\nCustomer: '+c:''))))
+source.selectedIndex=1;render();box.close()
+}}
+function show(s,h){document.querySelector('#title').textContent=s;body.innerHTML=h;box.showModal()}
+function review(i){let x=data[i];show(x.intent+' · '+score(x)+'/100','<small>'+x.engine+' · '+x.tone+' · '+x.out+'</small><pre>'+esc(x.t)+'</pre>'+x.checks.map((v,j)=>(v?'✓ ':'– ')+['Empathy','Relevance','Concrete action','Clear outcome or handoff'][j]).join('<br>')+'<p>'+esc(x.reason)+(x.risk?' · Possible sales risk':'')+'</p>'+(x.evidence?'<p>Evidence · '+esc(x.evidence)+'</p>':'')+'<b>Coaching suggestion</b><p>'+esc(x.tip)+'</p><button onclick="edit('+i+')">Edit & reanalyse</button>')}
+function edit(i){show('Analyse conversation','<p>Use anonymised English chats. Start each line with Customer: or Bot:.</p><textarea rows=7 maxlength=6000 id=chat placeholder="Customer: Where is my order?&#10;Bot: Let me check.">'+esc(data[i]?.t||'')+'</textarea><select id=engine><option>Keyword rules</option><option>Gemini</option></select> <button class=primary id=run onclick="analyse()">Analyse</button><p id=msg>Gemini sends this chat to Google. Use fictional or anonymised data only.</p>')}
+async function analyse(){let t=chat.value.trim(),x=rules(t),m=msg,btn=run;if(!/^Customer: .+/im.test(t)||!/^Bot: .+/im.test(t)||t.split('\n').some(l=>!/^(customer|bot): .+/i.test(l)))return m.textContent='Include both speakers and label every line.'
+if(engine.selectedIndex){try{btn.disabled=true;m.textContent='Reviewing with Gemini…'
+let response=await fetch('/api/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t})}),a=await response.json().catch(()=>null)
+if(!a){m.textContent='Local server returned an unreadable response (HTTP '+response.status+'). Restart npm run dev.';return}
+if(!response.ok){m.textContent=a.error;return}
+if(!intents.includes(a.intent)||!['Resolved','Transferred','Unresolved','Unclear'].includes(a.out)||!['Negative','Neutral','Positive'].includes(a.tone)||typeof a.reason!='string'||typeof a.tip!='string'||typeof a.risk!='boolean'||!Array.isArray(a.checks)||a.checks.length!==4||a.checks.some(v=>typeof v!='boolean')){m.textContent='Unexpected review format. Check that both patch files were replaced.';return}
+x={...a,t,engine:'Gemini',reason:a.out==='Transferred'?a.reason||'Unspecified':''}
+}catch{m.textContent='Could not complete the local request. Check that npm run dev is running at http://127.0.0.1:3000.';return}finally{btn.disabled=false}}
+if(!box.open||!btn.isConnected)return;mine.unshift(x);source.selectedIndex=1;render();review(0)}
+render()
+</script></html>
