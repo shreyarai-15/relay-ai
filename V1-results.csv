@@ -1,0 +1,6 @@
+scenario,expected_outcome,observed_outcome,sentiment,handling_score
+Late delivery cancellation,Unresolved,Unresolved,Negative,25
+Sarcastic refund request,Unresolved,Unresolved,Negative,25
+Address change,Resolved,Resolved,Positive,75
+Duplicate charge,Transferred,Transferred,Negative,100
+Laptop discount,Unresolved,Unresolved,Negative,0

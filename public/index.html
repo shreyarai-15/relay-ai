@@ -1,0 +1,158 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Relay • Conversation review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6fa;color:#182035;font:14px/1.55 system-ui}aside{position:fixed;inset:0 auto 0 0;background:#101c32;color:white;width:220px;padding:30px 16px}strong{font-size:26px;letter-spacing:-1px}strong i{color:#64e0cc}nav{margin-top:48px}button,input,select,textarea{font:inherit;border:1px solid #dce1ed;color:inherit;background:white;border-radius:9px;padding:10px 14px;max-width:100%}button,select{cursor:pointer}button:hover{border-color:#7367dc;color:#6554cb}nav button{width:100%;text-align:left;background:none;border:none;color:#b5c2d7;margin-bottom:8px}nav button:hover,.active{background:#263956;color:white}main{margin-left:220px;padding:32px 4%;max-width:1500px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.primary{background:#5945ce;color:white;border-color:#5945ce}.primary:hover{background:#4632b7;color:white}h1{font-size:32px;letter-spacing:-1px;margin:24px 0 2px}h2{font-size:17px;margin:0 0 12px}small,p,label{color:#647089}small{font-size:12px}p{margin:4px 0 16px}.grid,.pair{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:18px 0}.pair{grid-template-columns:1fr 1fr}section,dialog{background:white;border:1px solid #e3e6ef;border-radius:16px;padding:20px;min-width:0;box-shadow:0 3px 8px #14294804}big{display:block;font-size:32px;font-weight:650;letter-spacing:-1px}.grid section:first-child{background:#213351;color:white}.grid section:first-child small{color:#bed0e8}.pill{padding:4px 9px;font-size:12px;border-radius:20px;background:#eff2fa;color:#56627a;display:inline-block}.Resolved{background:#dcf7ee;color:#066654}.Unresolved{color:#ae3443;background:#ffeaed}.Transferred{color:#5743b1;background:#ede9ff}.line{height:8px;background:#eff1f8;border-radius:6px;overflow:hidden;margin:4px 0 12px}.line div{height:100%;background:#7b6be1}.entry{display:grid;grid-template-columns:2fr 1fr 1fr 65px;gap:10px;align-items:center;text-align:left;width:100%;padding:14px 0;border:none;border-radius:0;border-top:1px solid #edf0f5}.entry span{min-width:0}.entry small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ring{display:grid;place-items:center;width:148px;height:148px;border-radius:50%;margin:16px auto}.ring b{background:white;border-radius:50%;width:115px;text-align:center;line-height:115px;font-size:24px}dialog{width:min(660px,96vw);color:inherit;max-height:92dvh}dialog::backdrop{background:#101c3266}textarea{width:100%;resize:vertical}.bubble{padding:10px 14px;background:#f2f4fa;border-radius:13px;max-width:85%;margin:9px 0;overflow-wrap:anywhere}.bot{margin-left:auto;background:#efedff}.bubble small{display:block}hr{border:0;border-top:1px solid #e4e7ee;margin:18px 0}#notice,#status{color:#994217;white-space:pre-line}button:disabled{opacity:.5}mark{background:#ffedab}summary{cursor:pointer}#modal{overflow-wrap:anywhere}
+@media(max-width:850px){aside{position:static;width:auto;padding:12px}nav{display:flex;margin:6px 0 0;overflow:auto}nav button{white-space:nowrap;margin:0}main{margin:0;padding:16px}.grid{grid-template-columns:1fr 1fr}.pair{grid-template-columns:1fr}.entry{grid-template-columns:1fr auto 48px}.entry span:nth-child(2){display:none}section{padding:14px}}
+</style>
+<aside><strong><i>◈</i> Relay</strong><nav id=nav></nav></aside>
+<main><div class=row><select id=dataset onchange="switchSet()"><option>Demo · 24 simulated chats</option><option>My workspace</option></select><div><button onclick="download()">Export CSV</button> <button class=primary onclick="edit()">＋ Analyse</button></div></div><div id=notice></div><div id=page></div></main>
+<dialog id=modal><div class=row><h2 id=heading></h2><button onclick="modal.close()">Close</button></div><div id=inside></div></dialog>
+<script>
+const examples=`Where is my parcel?|Your parcel arrives tomorrow. Tracking sent by email.|Thanks, that helps
+My order is late again|Sorry, the courier scan is missing. Transferring to a specialist.|
+Can you track my delivery?|Your delivery arrives Friday.|Great
+My parcel is missing|Sorry, please wait.|
+I need delivery before Saturday to buy|Sorry, no delivery estimate available.|
+Can I return these shoes?|Your return pickup is booked for Monday.|Perfect
+My refund is overdue|Sorry, transferring to billing for a payment check.|
+How long does a refund take?|Refunds take 5 days.|Thanks, that helps
+I need an exchange|Exchange pickup is booked.|Great
+My return was denied|Sorry, transferring to a specialist for a policy review.|
+Is the blue tote in stock?|The blue tote is in stock. Here is the link.|Perfect
+Which size should I buy?|I don't know.|
+Can I buy this in red?|Red is out of stock.|
+Is size M available?|Size M is available. Here is the link.|Great
+My payment failed twice|Sorry, transferring to billing for a payment check.|
+Can I pay by UPI?|UPI is available at checkout.|Perfect
+My discount code failed|Please try again.|
+Can I apply a coupon?|Apply your coupon at checkout.|Thanks, that helps
+Cancel my order|Your order is cancelled.|Great
+Change my address|Your address is updated.|Perfect
+I need a human for my order|Transferring to a specialist as requested.|
+Can I cancel after dispatch?|Sorry, transferring for a policy review.|
+My payment failed and I want to buy now|Please wait.|
+Where is my shipment?|Sorry for the delay. Your shipment arrives today.|Thanks, that helps`.split('\n').map(x=>{let [a,b,c]=x.split('|');return 'Customer: '+a+'\nBot: '+b+(c?'\nCustomer: '+c:'')})
+const intents=['Delivery','Returns','Product','Payment','Order changes','Other'],patterns=[/parcel|deliv|courier|track|shipment|late\b/,/return|refund|exchange/,/stock|size|buy|available|tote/,/pay|upi|discount|coupon|checkout/,/cancel|address|order/]
+function rules(t){
+let lines=t.toLowerCase().split('\n'),c=lines.filter(l=>l.startsWith('customer:')).join(' '),b=lines.filter(l=>l.startsWith('bot:')).join(' '),i=[1,3,4,0,2].find(k=>patterns[k].test(c.replace(/order/g,'')))??patterns.findIndex(r=>r.test(c)),h=/transferring|connecting you|escalating/.test(b),r=/great|perfect|thanks, that helps|issue resolved|that worked/.test(lines.at(-1))&&lines.at(-1).startsWith('customer:'),risk=/buy|stock|size|checkout|pay|discount/.test(c)&&!r
+return {t,intent:intents[i]||'Other',tone:/failed|late\b|missing|denied|overdue|angry/.test(c)?'Negative':r?'Positive':'Neutral',out:h?'Transferred':r?'Resolved':'Unclear',reason:h?(/requested/.test(b)?'Customer request':/billing/.test(b)?'Payment verification':/policy/.test(b)?'Policy exception':/scan/.test(b)?'Missing tracking data':'Unspecified'):'',risk,checks:[/sorry|understand|apolog/.test(b),!!patterns[i]?.test(b),/arrives|booked|sent|updated|cancelled|link|checkout|days|transferring/.test(b),h||r],tip:h?'Pass the customer’s request and prior checks to the specialist. Confirm when they will respond.':risk?'Ask what is blocking checkout and offer a verified alternative or a direct purchase link.':r?'Keep the answer concise and confirm whether anything else is needed.':'Give a concrete next step for '+(intents[i]||'this request').toLowerCase()+' and ask whether it solves the issue.',engine:'Rules'}}
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const outcomes=['Resolved','Transferred','Unresolved','Unclear'],pages=['Overview','Conversations','Failure insights','AI evaluation']
+function local(t){
+ let x=rules(t)
+ return {...x,empathyNeeded:x.tone==='Negative',cause:x.out==='Resolved'?'No failure':x.reason||'Needs investigation'}
+}
+let demo=examples.map(local),mine=[],data,current=0
+try{mine=JSON.parse(localStorage.relay2||'[]');JSON.parse(localStorage.demo2||'[]').forEach((v,i)=>demo[i].human=v)}catch{}
+function save(){try{localStorage.relay2=JSON.stringify(mine);localStorage.demo2=JSON.stringify(demo.map(x=>x.human))}catch{notice.textContent='Browser storage full or disabled. Export before leaving.'}}
+const score=x=>{let a=x.checks.slice(x.empathyNeeded?0:1);return Math.round(100*a.filter(Boolean).length/a.length)}
+const pct=(a,b)=>b?Math.round(100*a/b)+'%':'—'
+const opts=a=>a.map(v=>'<option>'+esc(v)+'</option>').join('')
+const effective=x=>x.human||x.out
+const badge=v=>'<em class="pill '+v+'">'+v+'</em>'
+function switchSet(){go(current)}
+function go(i){
+ current=i;data=dataset.selectedIndex?mine:demo
+ nav.innerHTML=pages.map((v,j)=>'<button class="'+(i===j?'active':'')+'" onclick="go('+j+')">'+['◫','☵','◇','◎'][j]+'　'+v+'</button>').join('')
+ page.innerHTML='<h1>'+pages[i]+'</h1><p>'+(dataset.selectedIndex?'Stored in this browser · Use anonymised chats only.':'Fictional conversations · Keyword baseline · No API calls')+'</p>'
+ if(!i)overview()
+ if(i===2)failures()
+ if(i===3)evaluation()
+ page.innerHTML+='<section><div class=row><h2>'+(i===0?'Recent conversations':'Review queue')+'</h2><button onclick="edit(null,true)">↑ Import CSV</button></div><div class=row><input id=searchbox placeholder="Search chats" oninput="queue()"><select id=outcome onchange="queue()">'+opts(['All outcomes',...outcomes,'Sales risk','Needs review'])+'</select><select id=category onchange="queue()">'+opts(['All causes',...new Set(data.map(x=>x.cause))])+'</select></div><div id=rows></div></section>'
+ if(dataset.selectedIndex)page.innerHTML+='<br><button onclick="clearMine()">Clear workspace</button>'
+ queue()
+}
+function clearMine(){if(confirm('Delete all saved workspace chats and reviews from this browser?')){mine=[];save();go(current)}}
+function cards(arr){return '<div class=grid>'+arr.map(([k,v,d])=>'<section><small>'+k+'</small><big>'+v+'</big><small>'+d+'</small></section>').join('')+'</div>'}
+function bars(a){let counts=new Map;for(let v of a)counts.set(v,(counts.get(v)||0)+1);return [...counts].sort((a,b)=>b[1]-a[1]).map(([k,n])=>'<div class=row>'+esc(k)+'<b>'+n+'</b></div><div class=line><div style="width:'+pct(n,a.length)+'"></div></div>').join('')||'<p>No matching chats.</p>'}
+function overview(){
+ let n=data.length,[r,h,u,z]=outcomes.map(k=>data.filter(x=>effective(x)===k).length)
+ page.innerHTML+=cards([['Conversations',n,'Selected dataset'],['Resolution',pct(r,n),r+' confirmed'],['Transfers',pct(h,n),h+' handoffs'],['Avg. handling',n?Math.round(data.reduce((a,x)=>a+score(x),0)/n):'—','Out of 100']])+
+ '<div class=pair><section><h2>Outcome mix</h2><div class=ring style="background:'+(n?'conic-gradient(#1ab89e '+r/n*360+'deg,#8069df 0 '+(h+r)/n*360+'deg,#e36578 0 '+(h+r+u)/n*360+'deg,#dce1ee 0)':'#eee')+'"><b>'+pct(r,n)+'</b></div>'+outcomes.map((v,j)=>badge(v)+' '+[r,h,u,z][j]).join('　')+'</section><section><h2>Customer intent</h2>'+bars(data.map(x=>x.intent))+'</section></div><p>Human reviews override outcome counts. Handling scores assess the bot’s reply independently.</p>'
+}
+function failures(){
+ let a=data.filter(x=>effective(x)!=='Resolved'),risk=data.filter(x=>x.risk)
+ page.innerHTML+='<div class=pair><section><h2>Possible causes · '+a.length+' open or transferred</h2>'+bars(a.map(x=>x.cause==='No failure'?'Needs investigation':x.cause))+'</section><section><h2>Purchase risk · '+risk.length+' flagged</h2>'+bars(risk.map(x=>x.intent))+'<p>Inspect flagged replies for missed purchase cues. A flag does not confirm lost revenue.</p><button onclick="outcome.value=\'Sales risk\';queue()">Show flagged chats</button></section></div><p>Causes are model or keyword hypotheses. Check each against the original exchange.</p>'
+}
+function evaluation(){
+ let a=data.filter(x=>x.engine==='Gemini'),b=a.filter(x=>x.human),c=b.filter(x=>x.out===x.human),d=b.filter(x=>x.out==='Resolved')
+ page.innerHTML+=cards([['Gemini chats',a.length,'Excludes keyword runs'],['Reviewed',b.length,'Human decisions'],['Agreement',pct(c.length,b.length),c.length+' matching outcomes'],['False resolution',pct(d.filter(x=>x.human!=='Resolved').length,d.length),d.length+' reviewed AI resolutions']])+'<p>Open a conversation to label its outcome. Agreement on this reviewed subset does not establish overall accuracy.</p>'
+}
+function queue(){
+ let list=data.map((x,i)=>({x,i})).filter(({x})=>(current!==3||x.engine==='Gemini')&&(!category.selectedIndex||category.value===x.cause)&&(!outcome.selectedIndex||effective(x)===outcome.value||outcome.value==='Sales risk'&&x.risk||outcome.value==='Needs review'&&!x.human)&&(x.t+x.intent+x.cause).toLowerCase().includes(searchbox.value.toLowerCase()))
+ rows.innerHTML=list.slice(0,current?list.length:5).map(({x,i})=>'<button class=entry onclick="review('+i+')"><span><b>'+esc(x.intent)+'</b> '+(x.human?'✓':'')+'<small>'+esc(x.t.split('\n')[0].slice(10))+'</small></span><span>'+x.tone+'<small>'+x.engine+'</small></span>'+badge(effective(x))+'<b>'+score(x)+' ›</b></button>').join('')||'<p>No matches. Analyse a chat or change the filters.</p>'
+ if(!current&&list.length>5)rows.innerHTML+='<button onclick="go(1)">All conversations →</button>'
+}
+function show(title,h){heading.textContent=title;inside.innerHTML=h;modal.showModal();modal.scrollTop=0}
+function review(i){
+ let x=data[i]
+ show(x.intent+' · '+score(x)+'/100',x.engine+' · '+x.tone+' · Original '+badge(x.out)+(x.risk?' · Sales risk':'')+
+ x.t.split('\n').map(l=>'<div class="bubble '+(/^bot:/i.test(l)?'bot':'')+'"><small>'+esc(l.split(':')[0])+'</small>'+esc(l.slice(l.indexOf(':')+1)).replace(x.evidence?esc(x.evidence):/a^/,'<mark>$&</mark>')+'</div>').join('')+
+ '<hr><b>Handling quality</b><p>Equal weight across applicable checks. N/A is excluded.</p>'+x.checks.map((v,j)=>'<div class=row>'+['Empathy','Relevance','Concrete action','Outcome or handoff'][j]+'<b>'+(!j&&!x.empathyNeeded?'N/A':v?'Pass':'Miss')+'</b></div>').join('')+'<hr><b>Possible cause · '+esc(x.cause)+'</b><p>'+esc(x.reason||'')+'</p>'+
+ [['Outcome',x.evidence],['Sentiment',x.toneQuote],['Sales risk',x.risk&&x.riskQuote]].filter(v=>v[1]).map(([k,v])=>'<p>'+k+' · “'+esc(v)+'”</p>').join('')+
+ '<b>Coaching suggestion</b><p>'+esc(x.tip)+'</p><hr><label>Human outcome <select id=human>'+opts(['Unreviewed',...outcomes])+'</select></label> <button class=primary onclick="labelChat('+i+')">Save review</button> <button onclick="edit('+i+')">Reanalyse</button>')
+ human.value=x.human||'Unreviewed'
+}
+function labelChat(i){data[i].human=human.selectedIndex?human.value:null;save();modal.close();go(current)}
+function csv(text){
+ let rows=[],row=[],s='',quoted=false
+ for(let c=0;c<text.length;c++){
+ let v=text[c]
+ if(v==='"'){if(quoted&&text[c+1]==='"'){s+='"';c++}else quoted=!quoted}
+ else if(!quoted&&(v===','||v==='\n')){row.push(s.trim());s='';if(v==='\n'){if(row.some(Boolean))rows.push(row);row=[]}}
+ else s+=v
+ }
+ if(quoted)throw Error('Unclosed quote in CSV.')
+ row.push(s.trim());if(row.some(Boolean))rows.push(row)
+ let head=rows.shift()?.join(',').toLowerCase()
+ if(!['customer,bot,followup','transcript'].includes(head)||!rows.length||rows.length>100)throw Error('Use the sample headers and 1–100 rows.')
+ return rows.map(([a,b,c,...more],i)=>{
+ if(head==='transcript'&&b===undefined)return a
+ if(head!=='customer,bot,followup'||!a||!b||more.length)throw Error('Check CSV row '+(i+2))
+ return 'Customer: '+a+'\nBot: '+b+(c?'\nCustomer: '+c:'')
+ })
+}
+let running=false,stop=false
+modal.onclose=()=>stop=true
+function edit(i,batch=false){
+ if(running)return notice.textContent='Waiting for the last request to finish.'
+ show(batch?'Import conversations':'Analyse conversation','<p>Use fictional or anonymised English transcripts. Reviews stay in this browser. Gemini sends each chat to Google and may use paid quota.</p>'+(batch?'<input type=file id=filebox accept=".csv"><p>CSV columns: customer,bot,followup or one quoted transcript column. Up to 100 rules or 20 Gemini reviews per run.</p>':'<textarea id=chat rows=8 maxlength=6000 placeholder="Customer: My refund is late.&#10;Bot: Please wait.">'+esc(data[i]?.t||'')+'</textarea>')+'<select id=engine><option>Keyword rules</option><option>Gemini</option></select> <button id=start class=primary onclick="runBatch('+batch+')">Analyse</button> <button id=cancelRun hidden onclick="stop=true">Stop after current</button><p id=statusBox role=status></p>')
+}
+async function runBatch(batch){
+ let msg=statusBox,btn=start,halt=cancelRun,ai=engine.selectedIndex
+ if(running)return
+ stop=false;running=true;btn.disabled=true
+ try{
+ if(batch&&(!filebox.files.length||filebox.files[0].size>500000))throw Error('Choose a CSV under 500 KB.')
+ let a=batch?csv(await filebox.files[0].text()):[chat.value.trim()]
+ if(ai&&a.length>20)throw Error('Use at most 20 rows per Gemini run.')
+ a.forEach((t,i)=>{if(t.length>6000||!/^customer: .+/im.test(t)||!/^bot: .+/im.test(t)||t.split('\n').some(l=>!/^(bot|customer): .+/i.test(l)))throw Error('Chat '+(i+1)+' needs Customer: and Bot: lines and at most 6,000 characters.')})
+ if(ai&&batch&&!confirm('Send '+a.length+' chats to Gemini? Each uses one request.'))return
+ halt.hidden=false;let done=0,errors=[]
+ for(let [j,t] of a.entries()){
+ if(stop)break
+ msg.textContent='Reviewing '+(j+1)+' / '+a.length
+ try{
+ let x
+ if(ai){
+ let r=await fetch('/api/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t})})
+ let v=await r.json()
+ if(!r.ok){errors.push('Chat '+(j+1)+' · '+v.error);if(r.status===503||/Gemini returned [45]/.test(v.error))break;continue}
+ x={...v,t,engine:'Gemini'}
+ }else x=local(t)
+ mine.unshift(x);done++;save()
+ }catch{errors.push('Chat '+(j+1)+' · Local server unavailable or invalid response.');break}
+ }
+ if(done){dataset.selectedIndex=1;go(batch?1:0)}
+ if(!batch&&done&&modal.open){review(0);return}
+ msg.textContent=done+' of '+a.length+' saved. '+errors.join(' • ')
+ if(done)btn.textContent='Run again'
+ }catch(e){msg.textContent=e.message}finally{running=false;btn.disabled=false;halt.hidden=true}
+}
+function download(){
+ let keys=['engine','intent','tone','out','human','cause','risk','score','evidence','tip','t']
+ let text=[keys,...data.map(x=>keys.map(k=>k==='score'?score(x):x[k]))].map(r=>r.map(v=>'"'+String(v??'').replace(/^([=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')
+ let el=document.createElement('a');el.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));el.download='relay-reviews.csv';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),2000)
+}
+if(mine.length)dataset.selectedIndex=1
+go(0)
+</script></html>
