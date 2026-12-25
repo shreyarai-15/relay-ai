@@ -6,5 +6,10 @@ http.createServer(async(req,res)=>{
  req.setEncoding('utf8')
  for await(const chunk of req){raw+=chunk;if(raw.length>30000){res.writeHead(413);return res.end()}}
  try{req.body=JSON.parse(raw)}catch{}
+ const host=req.headers.host
+ if(!['localhost:3000','127.0.0.1:3000'].includes(host)||(req.headers.origin && req.headers.origin!=='http://'+host)){
+  res.writeHead(403);return res.end()
+ }
+ req.relayLoopback=req.socket.remoteAddress==='127.0.0.1'
  await analyse(req,res)
 }).listen(3000,'127.0.0.1',()=>console.log('Relay at http://127.0.0.1:3000'))

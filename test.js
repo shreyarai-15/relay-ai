@@ -1,5 +1,6 @@
 const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm')
 const src=fs.readFileSync('public/index.html','utf8').split('<script>')[1].split('</script>')[0]
+delete process.env.VERCEL
 const storage={}
 function load(){
  const ctx={localStorage:storage,confirm:()=>true,filebox:{files:[{text:async()=>fs.readFileSync('sample.csv','utf8')}]}}
@@ -18,7 +19,7 @@ async function test(){
  process.env.GEMINI_API_KEY='mock'
  global.fetch=async()=>({ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify(a)}]}}]})})
  for(const status of [200,502]){
- await require('./api/analyse')({method:'POST',headers:{'content-type':'application/json'},body:{t:'Customer: My order\nBot: Hi'}},{writeHead(code){assert.equal(code,status)},end(){}})
+ await require('./api/analyse')({relayLoopback:true,method:'POST',headers:{'content-type':'application/json'},body:{t:'Customer: My order\nBot: Hi'}},{writeHead(code){assert.equal(code,status)},end(){}})
  a.evidence='fake'
  }
  console.log('Sample data, CSV, saved labels, mocked Gemini, scoring and quote checks passed')
@@ -48,4 +49,41 @@ async function regression(){
  c.go(2);assert.match(c.page.innerHTML,/Recommended reviews/)
  console.log('V3 simulated 429, reload, resume, deduplication, handoffs, coaching and benchmark passed')
 }
-test().then(regression).catch(e=>{console.error(e.message.slice(0,240));process.exitCode=1})
+test().then(regression).then(checkPublicLimits).catch(e=>{console.error(e.message.slice(0,240));process.exitCode=1})
+
+async function checkPublicLimits(){
+ const c=load()
+ assert.equal(vm.runInContext("demo.filter(x=>x.out==='Transferred').length",c),6)
+ const handler=require('./api/analyse')
+ process.env.VERCEL='1'
+ process.env.KV_REST_API_URL='https://test.upstash.io'
+ process.env.KV_REST_API_TOKEN='mock'
+ let sent=0,total=0,counts={}
+ global.fetch=async(url,opt)=>{
+  if(url===process.env.KV_REST_API_URL){
+   const [cmd,script,n,k,id]=JSON.parse(opt.body)
+   assert.equal(cmd,'EVAL');assert.equal(n,1);assert.match(id,/^[a-f0-9]{64}$/)
+   const result=total>=15?2:counts[id]>=3?1:0
+   if(!result){total++;counts[id]=(counts[id]||0)+1}
+   return {ok:true,json:async()=>({result})}
+  }
+  sent++
+  return {ok:false,status:429}
+ }
+ async function request(ip,batch=false){
+  let status,message
+  await handler({method:'POST',headers:{'content-type':'application/json','x-vercel-forwarded-for':ip},body:{batch,t:'Customer: Help\nBot: Hi'}},{writeHead(x){status=x},end(s){message=JSON.parse(s).error}})
+  return {status,message}
+ }
+ assert.equal((await request('192.0.2.1',true)).status,403)
+ assert.equal((await request('')).status,503)
+ for(let j=1;j<=5;j++){
+  for(let i=0;i<3;i++)assert.match((await request('192.0.2.'+j)).message,/Gemini is rate/)
+  if(j<5)assert.match((await request('192.0.2.'+j)).message,/3 AI/)
+ }
+ assert.match((await request('192.0.2.6')).message,/15 AI/)
+ assert.equal(sent,15)
+ global.fetch=async()=>{throw Error('offline')}
+ assert.equal((await request('192.0.2.1')).status,503)
+ console.log('V3.1 demo handoffs, public limits, local-only batch and storage outage checks passed (mock REST)')
+}

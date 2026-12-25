@@ -5,7 +5,7 @@
 section.focus{border-left:4px solid #6554cc;background:linear-gradient(115deg,#fafaff,white)}
 summary{cursor:pointer;font-weight:600;color:#5143ad}table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}th,td{padding:12px 8px;border-bottom:1px solid #e6eaf2}th{color:#5143ad}button:hover{box-shadow:0 3px 12px #15254519}button:focus-visible,select:focus-visible{outline:3px solid #14b8a6}.pill{font-style:normal;justify-self:start}aside strong small{display:inline-block;font-size:11px;letter-spacing:1px;color:#63dfce}mark{border-radius:4px;background:#fff0af}#statusBox{color:#4937ac;font-weight:600}dialog{max-height:90vh}hr{margin:16px 0}
 </style>
-<aside><strong><i>◈</i> Relay <small>V3</small></strong><nav id=nav></nav></aside>
+<aside><strong><i>◈</i> Relay <small>V3.1</small></strong><nav id=nav></nav></aside>
 <main><div class=row><select id=dataset onchange="switchSet()"><option>Demo · 24 simulated chats</option><option>My workspace</option></select><div><button onclick="download()">Export CSV</button> <button class=primary onclick="edit()">＋ Analyse</button></div></div><div id=notice></div><div id=page></div></main>
 <dialog id=modal><div class=row><h2 id=heading></h2><button onclick="modal.close()">Close</button></div><div id=inside></div></dialog>
 <script>
@@ -44,7 +44,7 @@ function assess(x){
  const lines=x.t.split('\n'), customer=lines.filter(l=>/^customer:/i.test(l)).join(' '), bot=lines.filter(l=>/^bot:/i.test(l)).join(' ')
  const asked=/customer:.*(?:connect me|transfer me|speak (?:to|with)|talk to|need (?:a )?(?:human|agent))/i.test(customer)
  const connected=/now connected|agent has joined/i.test(bot)
- const initiated=/\b(?:transferring|connecting|routing|transferred|routed|escalated) (?:you|this|the|your)|handoff started/i.test(bot)
+ const initiated=/(?:^bot:\s*|[.!?,]\s*)(?:sorry,?\s*)?transferring (?:to|for)\b|\b(?:transferring|connecting|routing|transferred|routed|escalated) (?:you|this|the|your)|handoff started/i.test(bot)
  const offer=lines.findIndex(l=>/^bot:.*(?:would you like|shall i|do you want|can i).*(?:person|agent|specialist|transfer|human)/i.test(l))
  const accepted=offer>=0&&lines.slice(offer+1).some(l=>/^customer: *(yes|sure|please do|ok)\b/i.test(l))
  const stage=connected?'Connected':initiated?'Initiated':accepted?'Accepted':offer>=0?'Offered':asked?'Requested':'None'
@@ -159,17 +159,23 @@ function csv(text){
  return 'Customer: '+a+'\nBot: '+b+(c?'\nCustomer: '+c:'')
  })
 }
+const remoteDemo=Boolean(globalThis.location && !['127.0.0.1','localhost'].includes(location.hostname))
 let running=false,stop=false
 modal.onclose=()=>stop=true
 function edit(i,batch=false){
  if(running)return notice.textContent='Waiting for the last request to finish.'
- show(batch?'Import conversations':'Analyse conversation','<p>Use fictional or anonymised English transcripts. Reviews stay in this browser. Gemini sends each chat to Google and may use paid quota.</p>'+(batch?'<label><input type=checkbox id=upgradeOld> Re-evaluate matching V2 chats once in V3</label><br><input type=file id=filebox accept=".csv"><p>Resume by selecting the same CSV and engine. V3 skips saved matching chats for that engine. Legacy V2 rows are kept separately from V3 comparisons. CSV columns: customer,bot,followup or one quoted transcript column. Up to 100 rules or 20 Gemini reviews per run.</p>':'<textarea id=chat rows=8 maxlength=6000 placeholder="Customer: My refund is late.&#10;Bot: Please wait.">'+esc(data[i]?.t||'')+'</textarea>')+'<select id=engine><option>Keyword rules</option><option>Gemini</option></select> <button id=start class=primary onclick="runBatch('+batch+')">Analyse</button> <button id=cancelRun hidden onclick="stop=true">Stop after current</button><p id=statusBox role=status></p>')
+ show(batch?'Import conversations':'Analyse conversation','<p>Use fictional or anonymised English transcripts. Reviews stay in this browser. Gemini sends each chat to Google and may use paid quota.</p>'+(batch?'<label><input type=checkbox id=upgradeOld> Re-evaluate matching V2 chats once in V3</label><br><input type=file id=filebox accept=".csv"><p>Resume by selecting the same CSV and engine. V3 skips saved matching chats for that engine. Legacy V2 rows are kept separately from V3 comparisons. CSV columns: customer,bot,followup or one quoted transcript column. Up to 100 keyword reviews. Gemini batches of up to 20 are local only.</p>':'<textarea id=chat rows=8 maxlength=6000 placeholder="Customer: My refund is late.&#10;Bot: Please wait.">'+esc(data[i]?.t||'')+'</textarea>')+'<select id=engine><option>Keyword rules</option><option>Gemini</option></select> <button id=start class=primary onclick="runBatch('+batch+')">Analyse</button> <button id=cancelRun hidden onclick="stop=true">Stop after current</button><p id=statusBox role=status></p>')
+ if(remoteDemo){
+  if(batch)engine.options[1].disabled=true
+  statusBox.textContent=batch?'Public CSV uses Keyword rules. Gemini batches are local only.':'Public Gemini limit · 3 attempts per IP, 15 shared daily. Keyword rules use no quota.'
+ }
 }
 async function runBatch(batch){
  let msg=statusBox,btn=start,halt=cancelRun,ai=engine.selectedIndex
  if(running)return
  stop=false;running=true;btn.disabled=true
  try{
+ if(remoteDemo&&ai&&batch)throw Error('Choose Keyword rules for CSV or analyse one chat with Gemini.')
  if(batch&&(!filebox.files.length||filebox.files[0].size>500000))throw Error('Choose a CSV under 500 KB.')
  let a=batch?csv(await filebox.files[0].text()):[chat.value.trim()]
  if(ai&&a.length>20)throw Error('Use at most 20 rows per Gemini run.')
@@ -187,8 +193,8 @@ async function runBatch(batch){
  try{
  let x
  if(ai){
- let r; for(let attempt=0;attempt<3;attempt++){r=await fetch('/api/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t})})
- if(![429,502,504].includes(r.status)||attempt===2||stop)break
+ let r; for(let attempt=0;attempt<3;attempt++){r=await fetch('/api/analyse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t,batch})})
+ if(remoteDemo||![429,502,504].includes(r.status)||attempt===2||stop)break
  let delay=2**attempt*2000
  msg.textContent='Temporary error. Retrying in '+delay/1000+'s…'
  await new Promise(resolve=>setTimeout(resolve,delay))
