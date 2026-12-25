@@ -1,0 +1,1 @@
+{"name":"relay-qa","private":true,"scripts":{"dev":"node --env-file-if-exists=.env.local server.js","test":"node test.js"}}
