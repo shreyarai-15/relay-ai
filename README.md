@@ -85,21 +85,22 @@ Review the evidence before saving a human outcome. Saved reviews take precedence
 
 I compared Relay's outcome labels with fixed Claude-generated labels for [20 synthetic conversations](benchmark.csv). The cases cover refunds, duplicate payments, failed deliveries, sarcasm, escalation and incomplete conversations.
 
-**On the same 18 cases, agreement rose from 17/18 in V2 to 18/18 in V3.** The difference was the handoff case above.
+**V2 matched 19 of 20 Claude reference labels (95%). V3 matched all 20 (100%).** The five percentage point gain came from one change in outcome, the unconfirmed handoff in Case 11.
 
-| Comparison with Claude | V2 | V3 with classification rules |
+| Comparison with fixed Claude labels | V2 | V3 with classification rules |
 |---|---:|---:|
-| Agreement on the 18 shared cases | 17/18 (94.4%) | 18/18 (100%) |
-| Completed cases out of 20 | 20 | 18 |
-| Agreement across all completed cases | 19/20 (95%) | 18/18 (100%) |
-| Pending cases | 0 | 2 |
+| Completed cases | 20/20 | 20/20 |
+| Matching outcomes | 19/20 (95%) | 20/20 (100%) |
+| Disagreements | 1 | 0 |
+
+I completed the last two V3 evaluations separately. In Case 19, the customer disputed the exchange confirmation, so Relay marked the issue unresolved. In Case 20, the bot reported starting a transfer to dispatch. The transcript does not confirm an agent joined.
 
 **What this establishes.** The revised logic handled a known failure in the regression set. The same examples informed development, and Claude supplied reference labels. This comparison cannot establish accuracy on unseen customer conversations.
 
 <details>
 <summary><strong>See the evaluation dashboard and case-by-case comparison</strong></summary>
 
-The top cards track human reviews. The screenshot shows just one human decision. The separate benchmark panel compares Relay with Claude.
+These screenshots predate the final two V3 runs. The table above reports the completed benchmark. The top cards track human reviews. The screenshot shows just one human decision. The separate benchmark panel compares Relay with Claude.
 
 ![Evaluation dashboard separating one human review from the synthetic benchmark](assets/screenshots/ai-evaluation.png)
 
@@ -221,7 +222,7 @@ Use fictional or anonymised transcripts. Gemini analysis sends submitted text to
 
 | Priority | Next step | Why this comes next |
 |---|---|---|
-| Now | Complete the two pending cases and freeze the regression set. | Keep version comparisons consistent. |
+| Now | Keep the 20 original cases and reference labels fixed for future regression tests. | Keep version comparisons consistent. |
 | Next | Test unseen English and Hinglish examples, including negation and indirect requests. | Check where the current phrase rules break before expanding use. |
 | Then | Pilot one support queue with access-controlled routing data. | Verify real handoffs and measure reviewer effort before building a shared workspace. |
 
