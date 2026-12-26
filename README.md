@@ -1,416 +1,186 @@
-# Relay — AI Conversation Quality Intelligence
+# Relay — AI quality review for e-commerce support
 
-An AI-powered conversation quality analyser that helps e-commerce
-support teams identify chatbot failures, evaluate customer outcomes,
-investigate escalations and discover opportunities for improvement.
+[**Try the live demo**](https://relay-ai-mocha.vercel.app/) · [See the benchmark](#benchmark-results) · [Run locally](#run-locally) · [V3.1 source](https://github.com/shreyarai-15/relay-ai/tree/v3.1.0)
 
-![Version](https://img.shields.io/badge/Version-V3-6547D9)
-![AI](https://img.shields.io/badge/AI-Gemini-4285F4)
-![Backend](https://img.shields.io/badge/Backend-Node.js-339933)
-![Status](https://img.shields.io/badge/Status-Working%20Prototype-16A085)
+**When a customer says “Yes, please” to an offer of human support, has the bot actually transferred them?**
 
-## 01. Problem Statement
+Relay helps support leads and AI product managers investigate questions like this. It classifies conversation outcomes, highlights the evidence behind each decision and groups potential failures for human review.
 
-As e-commerce businesses adopt AI-powered customer support,
-evaluating the quality of automated conversations becomes
-increasingly important.
+**Try it in a minute.** Open the demo with 24 simulated chats. Select **Failure insights → Inspect example** and look for the line that supports the assigned outcome. The demo uses keyword rules and makes no AI calls. For Gemini analysis, choose **My workspace → Analyse** and use a fictional conversation.
 
-A chatbot may respond to a customer without resolving their issue.
-It may incorrectly confirm an action, initiate unnecessary escalations
-or overlook signals of purchase abandonment.
+![Relay overview showing conversation outcomes, handling scores and customer intent across 39 saved analysis runs](assets/screenshots/overview.png)
 
-Support teams need visibility into questions such as:
+*The screenshots show a development workspace with 39 saved analysis runs, including repeated cases across versions. The public demo opens with a separate dataset.*
 
-- Are customer issues actually being resolved?
-- Why are conversations being transferred to human agents?
-- Where does the chatbot fail to understand customer intent?
-- Which interactions indicate potential purchase abandonment?
-- How reliable are automated quality assessments?
+## The decision that changed Relay
 
-Relay explores how AI-assisted conversation evaluation can help
-teams investigate these questions at scale.
+A synthetic test case exposed a gap in how Relay counted transfers.
 
-## 02. Product Overview
+> **Customer** — My replacement also arrived broken.  
+> **Bot** — Would you like to speak to a person?  
+> **Customer** — Yes, please.
 
-Relay converts customer support transcripts into structured
-quality assessments and actionable review recommendations.
+V2 marked this conversation **Transferred**. A support lead relying on that label might assume someone had taken over. The transcript ends before the bot confirms any action.
 
-The product supports individual conversation analysis, bulk CSV
-processing, evidence extraction, human feedback and cross-model
-evaluation.
+I changed the classification rules to distinguish five stages of escalation.
 
-### Target Users
-
-| User | Primary Need |
+| Stage | Evidence in the conversation |
 |---|---|
-| AI Product Manager | Identify recurring failures and prioritise improvements |
-| Customer Support Manager | Monitor resolution and escalation patterns |
-| Quality Analyst | Reduce repetitive conversation review effort |
-| Prompt Engineer | Investigate incorrect or inadequate chatbot responses |
-| E-commerce Operations Manager | Identify potential customer experience and purchase risks |
+| Requested | The customer asks for a person. |
+| Offered | The bot offers human assistance. |
+| Accepted | The customer agrees to the offer. |
+| Initiated | The transcript indicates that a transfer has started. |
+| Connected | The transcript reports that an agent has joined. |
 
-## 03. Core Features
+Relay now requires evidence of at least **Initiated** to count a transfer. In this case, V3 records **Accepted**, leaves the issue **Unresolved** and flags **Handoff unconfirmed**. A reviewer can check routing logs to find out what happened after the transcript ended.
 
-| Feature | Capability |
-|---|---|
-| AI Conversation Analysis | Analyse transcripts using Gemini |
-| Intent Classification | Categorise customer queries |
-| Sentiment Detection | Identify positive, neutral and negative interactions |
-| Resolution Tracking | Classify conversation outcomes |
-| Escalation Detection | Distinguish different handoff stages |
-| Quality Scoring | Evaluate applicable handling criteria |
-| Evidence Extraction | Highlight supporting transcript excerpts |
-| Failure Insights | Identify possible causes of unsuccessful interactions |
-| Purchase Risk Detection | Flag potential purchase abandonment signals |
-| Human Review | Allow reviewers to validate or correct predictions |
-| Cross-Model Evaluation | Compare outcomes against a fixed Claude-labelled benchmark |
-| Bulk Processing | Analyse CSV datasets with retry and resume support |
-| CSV Export | Export structured evaluation results |
+![Case 11 showing the accepted escalation, unresolved outcome and missing handoff evidence](assets/screenshots/ai-analysis.png)
 
-## 04. Product Workflow
+The bot scored **75/100** because it passed three of four handling checks. The customer still had a broken replacement. Keeping response quality and customer outcome separate makes that gap visible.
 
-```mermaid
-flowchart TD
-    A[Customer Conversation] --> B[Individual Input or CSV Upload]
-    B --> C{Analysis Engine}
-    C --> D[Keyword Rules]
-    C --> E[Gemini API]
-    E --> F[Structured Response Validation]
-    F --> G[Classification Guardrails]
-    D --> G
-    G --> H[Quality Assessment]
-    H --> I[Analytics Dashboard]
-    H --> J[Human Review]
-    H --> K[Failure Insights]
-    J --> L[Evaluation Metrics]
-```
+## From a dashboard signal to a product decision
 
-## 05. Conversation Quality Framework
+| Who | Question | What Relay helps them do |
+|---|---|---|
+| Support lead | Which conversations need attention first? | Filter by outcome, inspect the transcript and prioritise unresolved cases. |
+| Quality analyst | Can I verify the AI's judgement? | Check the highlighted evidence, record a human outcome and review disagreements. |
+| AI product manager | What should we change in the bot? | Group recurring issues, inspect examples and turn failures into regression tests. |
 
-Relay evaluates chatbot responses across four dimensions.
+In the saved workspace, **11 runs showed purchase-risk signals**, including five related to payments. A useful next step would be to inspect those five conversations for checkout friction, then compare them with transaction outcomes. The flags alone cannot establish lost revenue.
 
-| Dimension | Evaluation Criteria |
-|---|---|
-| Empathy | Does the bot acknowledge customer frustration when appropriate? |
-| Relevance | Does the response address the actual customer query? |
-| Concrete Action | Does the bot provide a meaningful next step? |
-| Outcome or Handoff | Is there evidence of resolution or an initiated handoff? |
+![Failure insights showing possible causes across 29 open or transferred runs and 11 purchase-risk flags](assets/screenshots/failure-insights.png)
 
-### Scoring Methodology
+<details>
+<summary><strong>See the conversation queue and human review workflow</strong></summary>
 
-```text
-Handling Score = (Passed Checks / Applicable Checks) × 100
-```
+Search chats or filter by outcome and possible cause. Open a result to see the transcript and the analysis method.
 
-Criteria marked as not applicable are excluded from the denominator.
+![Conversation queue with Gemini labels, sentiment, outcome and handling score](assets/screenshots/conversations.png)
 
-For example, a successful address change may receive a full score
-even when an empathetic response is unnecessary.
+Review the evidence before saving a human outcome. Saved reviews take precedence in dashboard outcome counts. The original AI prediction remains available for comparison.
 
-Handling quality and customer resolution are evaluated separately.
-An appropriate escalation can receive a high handling score while
-the underlying customer issue remains pending.
+![Human review controls with the handoff explanation and coaching suggestion](assets/screenshots/human-review.png)
 
-## 06. AI Evaluation Methodology
+</details>
 
-Relay uses a combination of:
+## Benchmark results
 
-- Gemini-based structured conversation evaluation
-- Deterministic classification guardrails
-- A fixed Claude-labelled comparison dataset
-- Human-in-the-loop outcome validation
+I compared Relay's outcome labels with fixed Claude-generated labels for [20 synthetic conversations](benchmark.csv). The cases cover refunds, duplicate payments, failed deliveries, sarcasm, escalation and incomplete conversations.
 
-### Evaluation Dataset
+**On the same 18 cases, agreement rose from 17/18 in V2 to 18/18 in V3.** The difference was the handoff case above.
 
-A synthetic dataset of 20 e-commerce support conversations was
-created to test scenarios including:
-
-- Delayed refunds
-- Duplicate payments
-- Failed deliveries
-- Customer sarcasm
-- Incorrect confirmations
-- Purchase abandonment
-- Successful resolutions
-- Human escalations
-- Incomplete conversations
-
-### Benchmark Results
-
-| Metric | V2 | V3 |
+| Comparison with Claude | V2 | V3 with classification rules |
 |---|---:|---:|
-| Completed benchmark cases | 20 | 18 |
-| Agreement with Claude | 19/20 | 18/18 |
-| Agreement rate | 95% | 100% |
+| Agreement on the 18 shared cases | 17/18 (94.4%) | 18/18 (100%) |
+| Completed cases out of 20 | 20 | 18 |
+| Agreement across all completed cases | 19/20 (95%) | 18/18 (100%) |
 | Pending cases | 0 | 2 |
 
-On the same 18 completed cases, agreement increased from
-94.44% in V2 to 100% in V3.
+**What this establishes.** The revised logic handled a known failure in the regression set. The same examples informed development, and Claude supplied reference labels. This comparison cannot establish accuracy on unseen customer conversations.
 
-V3 results include deterministic classification guardrails.
+<details>
+<summary><strong>See the evaluation dashboard and case-by-case comparison</strong></summary>
 
-### Interpretation
+The top cards track human reviews. The screenshot shows just one human decision. The separate benchmark panel compares Relay with Claude.
 
-Cross-model agreement measures consistency between evaluators.
-It does not establish model accuracy.
+![Evaluation dashboard separating one human review from the synthetic benchmark](assets/screenshots/ai-evaluation.png)
 
-The benchmark is synthetic and informed subsequent product
-improvements. Independent testing on unseen conversations and
-additional human-labelled data are required to assess generalisation.
+In row 11, Claude and V3 classify the conversation as unresolved. V2 marked it transferred.
 
-## 07. Product Iteration — An Identified AI Failure
+![Case comparison table with the V2 disagreement highlighted in row 11](assets/screenshots/benchmark-comparison.png)
 
-### Scenario
+</details>
 
-> **Customer:** My replacement also arrived broken.
->
-> **Bot:** Would you like to speak to a person?
->
-> **Customer:** Yes, please.
+## What I would test next
 
-### Observed Classification
+**Can Relay help reviewers catch more missed handoffs per hour without overwhelming them with false alarms?**
 
-| Evaluator | Outcome |
-|---|---|
-| Gemini — V2 | Transferred |
-| Claude | Unresolved |
-| Manual assessment | Unresolved |
-| Relay — V3 | Unresolved |
+1. Collect unseen, anonymised conversations across intents. Have two reviewers independently label them before seeing Relay’s predictions. Resolve disagreements and verify actual handoffs against routing logs where available.
+2. Randomly assign comparable batches to manual review or Relay-assisted review. Rotate reviewers across both workflows using different conversations.
+3. Compare **verified missed handoffs found per reviewer-hour**. Track false alarms and missed cases alongside speed, so the team can tell whether prioritisation improves review quality.
+4. If the assisted workflow finds more verified failures without increasing the missed-case rate, pilot it with one support queue. Otherwise, inspect disagreements before expanding.
 
-### Problem Identified
+These are proposed validation steps. No production efficiency or revenue gains have been measured.
 
-The original evaluation incorrectly interpreted customer acceptance
-of an escalation offer as evidence that a transfer had started.
+## Product choices and trade-offs
 
-This could inflate reported escalation counts and obscure unresolved
-customer complaints.
-
-### Product Improvement
-
-V3 introduces explicit escalation stages.
-
-| Stage | Definition |
-|---|---|
-| Requested | Customer requests human assistance |
-| Offered | Bot offers human assistance |
-| Accepted | Customer accepts the offer |
-| Initiated | Transcript indicates that a transfer has started |
-| Connected | Transcript reports a connection to a human agent |
-
-The revised classification logic distinguishes customer acceptance
-from transfer initiation.
-
-### Result
-
-The previously misclassified conversation was correctly identified
-as unresolved during regression testing.
-
-## 08. Product Evolution
-
-| Version | Focus | Key Developments |
+| Decision | Benefit | Cost or limitation |
 |---|---|---|
-| V1 | Product feasibility | Keyword analysis, Gemini integration, quality scoring and dashboard |
-| V2 | Evaluation and usability | Bulk AI processing, contextual scoring, evidence extraction and human feedback |
-| V3 | Reliability and iteration | Escalation guardrails, cross-model benchmarking, retry logic and actionable recommendations |
+| Combine Gemini with explicit handoff rules | Handle known escalation errors consistently | Phrase rules can miss paraphrases, negation and multilingual chats. |
+| Keep an **Unclear** outcome | Avoid forcing a judgement when evidence is missing | More cases require human inspection. |
+| Store history in the browser | Let users explore without creating an account | Workspaces are tied to the browser profile and site address. |
+| Offer a keyword demo and limit public Gemini requests | Keep the demo available when API quota is limited | Keyword analysis has less context. Bulk Gemini analysis runs locally. |
 
-### Engineering Challenge — API Rate Limits
+<details>
+<summary><strong>How Relay scores a conversation</strong></summary>
 
-During V2 testing, bulk processing stopped after 18 of 20
-conversations due to an API quota limitation.
+Relay classifies each outcome as **Resolved**, **Transferred**, **Unresolved** or **Unclear**. It separately checks the quality of the bot’s response.
 
-Restarting the original batch could result in duplicate processing
-and unnecessary API consumption.
-
-V3 introduced:
-
-- Automatic retries with increasing delays
-- Duplicate transcript detection
-- Preservation of completed evaluations
-- Resumable CSV processing
-- Actionable quota error messages
-
-Retry behaviour was observed during live testing. Interrupted batch
-recovery was also tested using simulated API responses.
-
-## 09. Business Value
-
-Relay is designed to support three business objectives.
-
-### Operational Efficiency
-
-- Reduce repetitive manual quality review effort.
-- Prioritise conversations requiring investigation.
-- Identify potentially avoidable escalations.
-
-### Customer Experience
-
-- Detect unresolved customer complaints.
-- Investigate incorrect chatbot confirmations.
-- Improve response relevance and escalation handling.
-
-### Revenue Protection
-
-- Identify explicit purchase abandonment signals.
-- Investigate payment and checkout friction.
-- Prioritise conversations associated with potential sales risk.
-
-Purchase-risk flags indicate opportunities for investigation.
-Actual revenue impact requires transaction and conversion data.
-
-## 10. Success Metrics
-
-| Metric | Purpose |
+| Check | Review question |
 |---|---|
-| Verified Resolution Rate | Measure confirmed customer outcomes |
-| False Resolution Rate | Identify incorrect resolution predictions |
-| Human–AI Agreement | Evaluate consistency with human reviewers |
-| Cross-Model Agreement | Investigate classification differences |
-| Escalation Rate | Monitor human handoff frequency |
-| Batch Completion Rate | Measure processing reliability |
-| Review Time per Conversation | Evaluate potential operational efficiency |
-| Repeat Contact Rate | Assess whether customer issues remain unresolved |
+| Empathy | Did the bot acknowledge frustration when appropriate? |
+| Relevance | Did it address the customer's actual request? |
+| Concrete action | Did it provide a meaningful next step? |
+| Outcome or handoff | Is there evidence of resolution or transfer initiation? |
 
-These metrics form the proposed evaluation framework.
-Some require additional production data and integrations.
+**Handling score = 100 × passed checks ÷ applicable checks.** Each applicable check has equal weight. A routine address change can receive full marks when empathy is unnecessary.
 
-## 11. Technical Architecture
+</details>
 
-| Layer | Technology |
-|---|---|
-| Frontend | HTML, CSS, JavaScript |
-| Backend | Node.js |
-| AI Model Integration | Google Gemini API |
-| Response Format | Structured JSON |
-| Evaluation Logic | JavaScript rules and AI-assisted classification |
-| Storage | Browser Local Storage |
-| Data Import and Export | CSV |
-| Version Control | Git and GitHub |
+## How the product evolved
 
-### AI Processing Pipeline
+| Release | Product question | What changed |
+|---|---|---|
+| [V1](https://github.com/shreyarai-15/relay-ai/tree/v1.0.0) | Can we turn transcripts into a useful review queue? | Keyword and Gemini analysis, scoring and dashboard |
+| [V2](https://github.com/shreyarai-15/relay-ai/tree/v2.0.0) | Can reviewers inspect and challenge the output? | CSV batches, evidence excerpts, contextual scoring and human feedback |
+| [V3](https://github.com/shreyarai-15/relay-ai/tree/v3.0.0) | What happens when the model or API fails? | Escalation rules, benchmark comparison, coaching, retries and resume |
+| [V3.1](https://github.com/shreyarai-15/relay-ai/tree/v3.1.0) | How can the public demo manage limited API capacity? | Redis-backed rate limits, public API safeguards and local-only Gemini batches |
 
-1. Validate the submitted transcript.
-2. Send the transcript to the backend.
-3. Request structured evaluation from Gemini.
-4. Validate response fields and supporting evidence.
-5. Apply classification and coaching guardrails.
-6. Calculate the handling score.
-7. Store and display the evaluation.
-8. Allow human review and outcome correction.
+During an early batch run, an API quota limit interrupted processing after 18 of 20 conversations. Restarting from scratch risked spending more quota on completed work. V3 preserves completed evaluations, detects duplicate transcripts and lets users resume. I observed retries during live testing and tested interrupted-batch recovery with simulated responses.
 
-## 12. Repository Structure
+## Run locally
 
-| File or Directory | Purpose |
-|---|---|
-| `api/analyse.js` | Gemini API integration and response validation |
-| `public/index.html` | Dashboard, evaluation logic and user interface |
-| `server.js` | Local development server |
-| `test.js` | Automated application tests |
-| `benchmark.csv` | 20 synthetic evaluation conversations |
-| `sample.csv` | Example CSV input |
-| `.env.example` | Environment configuration template |
-| `package.json` | Project configuration and scripts |
-
-## 13. Getting Started
-
-### Prerequisites
-
-- Node.js 22.9 or later
-- Git
-- Gemini API key for AI-powered analysis
-
-### Clone the repository
+Use Node.js 22.9 or later and Git. The keyword demo works without a Gemini key.
 
 ```bash
 git clone https://github.com/shreyarai-15/relay-ai.git
 cd relay-ai
-```
-
-### Configure environment variables
-
-Create a `.env.local` file using `.env.example` as a template.
-
-```env
-GEMINI_API_KEY=your_api_key_here
-GEMINI_MODEL=gemini-3.5-flash-lite
-```
-
-Use a model available to your Google AI Studio project.
-
-Never commit your actual API key.
-
-### Run automated tests
-
-```bash
 npm test
-```
-
-### Start the application
-
-```bash
 npm run dev
 ```
 
-Open the application at http://127.0.0.1:3000.
+Keep the terminal open and visit [http://127.0.0.1:3000](http://127.0.0.1:3000). Use the same browser profile and address to return to saved results.
 
-The keyword-based demo can be explored without a Gemini API key.
+**Enable Gemini.** Copy `.env.example` to `.env.local` in the project root. Set `GEMINI_API_KEY` and choose a `GEMINI_MODEL` available to your Google AI Studio project. Restart the local server. Keep credentials out of Git.
 
-### Run the evaluation benchmark
+**Run the benchmark.** In **My workspace**, open **Conversations → Import CSV**, select `benchmark.csv`, choose Gemini and start the analysis. Open **AI evaluation → Compare case outcomes** to inspect individual results. Gemini calls consume quota and may incur charges. Model outputs can vary between runs.
 
-1. Select My workspace.
-2. Navigate to Conversations.
-3. Select Import CSV.
-4. Upload `benchmark.csv`.
-5. Select Gemini.
-6. Start the analysis.
-7. Open AI Evaluation to compare case outcomes.
+<details>
+<summary><strong>Architecture, repository map and testing</strong></summary>
 
-Gemini analysis consumes API quota and may incur charges.
+The HTML and JavaScript dashboard supports a keyword path and a Gemini path. The public Vercel API uses Upstash Redis for rate limiting. The server validates Gemini's structured response and supporting excerpts. Relay applies classification rules and displays the results for human review.
 
-## 14. Privacy and Limitations
+| Path | Responsibility |
+|---|---|
+| [public/index.html](public/index.html) | Dashboard, scoring, review workflow and browser storage |
+| [api/analyse.js](api/analyse.js) | Server-side Gemini requests, response validation and public API safeguards |
+| [server.js](server.js) | Local Node.js server |
+| [test.js](test.js) | Automated checks, including simulated quota and storage failures |
+| [benchmark.csv](benchmark.csv) | Synthetic evaluation set |
+| [sample.csv](sample.csv) | Example import format |
+| [package.json](package.json) | Project scripts |
+| [assets/screenshots](assets/screenshots/) | Product walkthrough images |
 
-- Use fictional or anonymised conversations.
-- Gemini analysis sends submitted transcripts to Google.
-- Conversation history is stored in the current browser.
-- The application does not verify actual backend transactions.
-- Escalation detection relies on transcript evidence.
-- English-language phrase rules may miss paraphrases or negation.
-- AI-generated explanations require human verification.
-- The current benchmark is small and synthetic.
-- Public production deployment requires appropriate access controls,
-  rate limiting and data protection measures.
+The test suite covers CSV handling, saved labels, scoring, evidence checks, handoffs, deduplication and batch recovery. Public-limit and storage-outage checks use mocked REST responses. Live provider behaviour requires separate verification.
 
-## 15. Future Roadmap
+</details>
 
-- Independent evaluation using unseen conversations
-- Expanded human-labelled evaluation datasets
-- Multilingual and Hinglish conversation support
-- Voice transcript analysis
-- Prompt and model version comparison
-- Historical performance analytics
-- Role-based access and persistent cloud storage
-- Integration with customer support platforms
+## Privacy and limitations
 
-## 16. Key Product Learnings
-
-- A resolved conversation requires supporting evidence.
-- Customer acceptance and transfer initiation are distinct events.
-- High cross-model agreement does not guarantee correctness.
-- AI-generated explanations can contain unsupported assumptions.
-- API reliability directly affects product usability.
-- Human oversight remains important when evaluating AI systems.
-
-## Author
-
-**Shreya Rai**
-
-B.Tech — Electronics and Communication Engineering  
-Indian Institute of Information Technology Bhagalpur  
-Batch of 2028
-
-[GitHub](https://github.com/shreyarai-15)
+Use fictional or anonymised transcripts. Gemini analysis sends submitted text to Google. Workspace history stays in the current browser and can be lost if site data is cleared. Relay cannot independently verify that a refund, delivery or transfer actually occurred. Review excerpts against the original transcript before acting on a flag.
 
 ---
 
-Relay is an independent AI product management portfolio project
-developed with AI-assisted engineering tools. All benchmark
-conversations are synthetic.
+Built by [Shreya Rai](https://github.com/shreyarai-15) · B.Tech, Electronics and Communication Engineering · IIIT Bhagalpur, Class of 2028
+
+Independent AI product management portfolio project developed with AI-assisted engineering tools. All benchmark conversations are synthetic.
