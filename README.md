@@ -1,20 +1,22 @@
 # Relay — AI quality review for e-commerce support
 
-[**Try the live demo**](https://relay-ai-mocha.vercel.app/) · [See the benchmark](#benchmark-results) · [Run locally](#run-locally) · [V3.1 source](https://github.com/shreyarai-15/relay-ai/tree/v3.1.0)
+![Prototype V3.1](https://img.shields.io/badge/Prototype-V3.1-5546CB) ![AI Gemini](https://img.shields.io/badge/AI-Gemini-2765BD) ![Backend Node.js](https://img.shields.io/badge/Backend-Node.js-16735E) ![Hosted on Vercel](https://img.shields.io/badge/Hosted_on-Vercel-202638)
 
-**When a customer says “Yes, please” to an offer of human support, has the bot actually transferred them?**
+[**Try the live demo**](https://relay-ai-mocha.vercel.app/) · [Benchmark results](#benchmark-results) · [Pilot design](#proposed-pilot) · [Run locally](#run-locally)
 
-Relay helps support leads and AI product managers investigate questions like this. It classifies conversation outcomes, highlights the evidence behind each decision and groups potential failures for human review.
+**A customer accepts an offer to speak to a person. Did the chatbot actually start the transfer?**
 
-**Try it in a minute.** Open the demo with 24 simulated chats. Select **Failure insights → Inspect example** and look for the line that supports the assigned outcome. The demo uses keyword rules and makes no AI calls. For Gemini analysis, choose **My workspace → Analyse** and use a fictional conversation.
+Relay helps e-commerce support teams spot gaps between what a chatbot promised and what the conversation shows. Reviewers can inspect the exact lines behind a classification, correct an outcome and identify patterns worth investigating.
+
+**Try it in a minute.** Open the [demo](https://relay-ai-mocha.vercel.app/) with 24 simulated chats. Select **Failure insights → Inspect example**. Which line supports the assigned outcome? The demo uses keyword rules. To try Gemini, select **My workspace → Analyse** and enter a fictional exchange.
 
 ![Relay overview showing conversation outcomes, handling scores and customer intent across 39 saved analysis runs](assets/screenshots/overview.png)
 
 *The screenshots show a development workspace with 39 saved analysis runs, including repeated cases across versions. The public demo opens with a separate dataset.*
 
-## The decision that changed Relay
+## Case 11 · When an accepted handoff went unconfirmed
 
-A synthetic test case exposed a gap in how Relay counted transfers.
+This exchange from the synthetic benchmark changed how I defined a transfer.
 
 > **Customer** — My replacement also arrived broken.  
 > **Bot** — Would you like to speak to a person?  
@@ -36,9 +38,25 @@ Relay now requires evidence of at least **Initiated** to count a transfer. In th
 
 ![Case 11 showing the accepted escalation, unresolved outcome and missing handoff evidence](assets/screenshots/ai-analysis.png)
 
-The bot scored **75/100** because it passed three of four handling checks. The customer still had a broken replacement. Keeping response quality and customer outcome separate makes that gap visible.
+The bot scored **75/100** because it passed three of four handling checks. The customer still had a broken replacement. That is why Relay scores the bot’s handling separately from the customer’s outcome.
 
-## From a dashboard signal to a product decision
+<details>
+<summary><strong>How Relay scores a conversation</strong></summary>
+
+Relay classifies each outcome as **Resolved**, **Transferred**, **Unresolved** or **Unclear**. It separately checks the quality of the bot’s response.
+
+| Check | Review question |
+|---|---|
+| Empathy | Did the bot acknowledge frustration when appropriate? |
+| Relevance | Did it address the customer's actual request? |
+| Concrete action | Did it provide a meaningful next step? |
+| Outcome or handoff | Is there evidence of resolution or transfer initiation? |
+
+**Handling score = 100 × passed checks ÷ applicable checks.** Each applicable check has equal weight. A routine address change can receive full marks when empathy is unnecessary.
+
+</details>
+
+## How support teams can use Relay
 
 | Who | Question | What Relay helps them do |
 |---|---|---|
@@ -46,7 +64,7 @@ The bot scored **75/100** because it passed three of four handling checks. The c
 | Quality analyst | Can I verify the AI's judgement? | Check the highlighted evidence, record a human outcome and review disagreements. |
 | AI product manager | What should we change in the bot? | Group recurring issues, inspect examples and turn failures into regression tests. |
 
-In the saved workspace, **11 runs showed purchase-risk signals**, including five related to payments. A useful next step would be to inspect those five conversations for checkout friction, then compare them with transaction outcomes. The flags alone cannot establish lost revenue.
+**Example review decision.** In the saved workspace, **11 runs showed purchase-risk signals**, including five related to payments. A useful next step would be to inspect those five conversations for checkout friction, then compare them with transaction outcomes. The flags alone cannot establish lost revenue.
 
 ![Failure insights showing possible causes across 29 open or transferred runs and 11 purchase-risk flags](assets/screenshots/failure-insights.png)
 
@@ -91,16 +109,29 @@ In row 11, Claude and V3 classify the conversation as unresolved. V2 marked it t
 
 </details>
 
-## What I would test next
+## Business value and success metrics
 
-**Can Relay help reviewers catch more missed handoffs per hour without overwhelming them with false alarms?**
+The first use case I would test is missed handoffs. A support lead has limited review time, and an accepted request can fall out of sight if the dashboard already counts it as transferred. Routing records give the team a way to verify what happened.
 
-1. Collect unseen, anonymised conversations across intents. Have two reviewers independently label them before seeing Relay’s predictions. Resolve disagreements and verify actual handoffs against routing logs where available.
-2. Randomly assign comparable batches to manual review or Relay-assisted review. Rotate reviewers across both workflows using different conversations.
-3. Compare **verified missed handoffs found per reviewer-hour**. Track false alarms and missed cases alongside speed, so the team can tell whether prioritisation improves review quality.
-4. If the assisted workflow finds more verified failures without increasing the missed-case rate, pilot it with one support queue. Otherwise, inspect disagreements before expanding.
+**Primary pilot metric** — verified missed handoffs found per reviewer-hour. Counting flags alone would reward a system that sends every conversation to review.
 
-These are proposed validation steps. No production efficiency or revenue gains have been measured.
+| Priority | Measure | How to calculate it |
+|---|---|---|
+| Primary | Review yield | Unique verified misses found ÷ total review hours, including false-alarm investigations |
+| Guardrail | Missed-case rate | Verified misses reviewers overlooked ÷ all verified misses in the assigned sample |
+| Guardrail | False-alarm share | Incorrectly flagged cases ÷ all flagged cases with known outcomes |
+| Follow-up | Repeat contact rate | Customers returning about the same issue within seven days ÷ customers in the follow-up cohort |
+
+These are proposed measures. The prototype has no production data on time saved, repeat contacts or revenue.
+
+## Proposed pilot
+
+**Would Relay help reviewers find more missed handoffs in the same amount of time?**
+
+1. **Define a miss.** Agree on a time window with the support lead. Count a miss when the customer accepted a handoff and complete routing logs show no transfer started within that window. Keep cases with missing logs separate.
+2. **Create an independent reference.** Have two reviewers label unseen, anonymised chats before seeing Relay’s output. Resolve disagreements using routing records. Include unflagged chats so missed cases can be measured.
+3. **Compare workflows.** Randomly assign comparable batches to manual or Relay-assisted review. Rotate reviewers across both workflows with fresh cases and equal time budgets.
+4. **Decide whether to expand.** Set acceptable error limits before the pilot. Expand to a second queue only if reviewers find more verified misses per hour and both guardrails stay within those limits. Otherwise, inspect disagreements and revise the rules.
 
 ## Product choices and trade-offs
 
@@ -109,23 +140,7 @@ These are proposed validation steps. No production efficiency or revenue gains h
 | Combine Gemini with explicit handoff rules | Handle known escalation errors consistently | Phrase rules can miss paraphrases, negation and multilingual chats. |
 | Keep an **Unclear** outcome | Avoid forcing a judgement when evidence is missing | More cases require human inspection. |
 | Store history in the browser | Let users explore without creating an account | Workspaces are tied to the browser profile and site address. |
-| Offer a keyword demo and limit public Gemini requests | Keep the demo available when API quota is limited | Keyword analysis has less context. Bulk Gemini analysis runs locally. |
-
-<details>
-<summary><strong>How Relay scores a conversation</strong></summary>
-
-Relay classifies each outcome as **Resolved**, **Transferred**, **Unresolved** or **Unclear**. It separately checks the quality of the bot’s response.
-
-| Check | Review question |
-|---|---|
-| Empathy | Did the bot acknowledge frustration when appropriate? |
-| Relevance | Did it address the customer's actual request? |
-| Concrete action | Did it provide a meaningful next step? |
-| Outcome or handoff | Is there evidence of resolution or transfer initiation? |
-
-**Handling score = 100 × passed checks ÷ applicable checks.** Each applicable check has equal weight. A routine address change can receive full marks when empathy is unnecessary.
-
-</details>
+| Offer a keyword demo and limit public Gemini requests | Keep the demo available when API quota is limited | Keyword analysis has less context. Only the local app supports Gemini batches. |
 
 ## How the product evolved
 
@@ -137,6 +152,28 @@ Relay classifies each outcome as **Resolved**, **Transferred**, **Unresolved** o
 | [V3.1](https://github.com/shreyarai-15/relay-ai/tree/v3.1.0) | How can the public demo manage limited API capacity? | Redis-backed rate limits, public API safeguards and local-only Gemini batches |
 
 During an early batch run, an API quota limit interrupted processing after 18 of 20 conversations. Restarting from scratch risked spending more quota on completed work. V3 preserves completed evaluations, detects duplicate transcripts and lets users resume. I observed retries during live testing and tested interrupted-batch recovery with simulated responses.
+
+## How Relay works
+
+<details>
+<summary><strong>View the analysis and review workflow</strong></summary>
+
+```mermaid
+flowchart TD
+    A[Single transcript or CSV] --> B{Analysis method}
+    B -->|Keyword| C[Apply keyword rules]
+    B -->|Gemini| D[Server requests Gemini analysis]
+    D --> E[Validate fields and evidence]
+    E --> F[Apply classification rules]
+    C --> G[Score handling and show outcome]
+    F --> G
+    G --> H[Review evidence and save judgement]
+    H --> I[Compare human and AI outcomes]
+```
+
+The public Vercel endpoint uses Upstash Redis for rate limiting. Gemini batch analysis is available through the local server and still sends transcripts to Google. The browser stores the review history. The Claude labels are fixed benchmark data.
+
+</details>
 
 ## Run locally
 
@@ -156,9 +193,9 @@ Keep the terminal open and visit [http://127.0.0.1:3000](http://127.0.0.1:3000).
 **Run the benchmark.** In **My workspace**, open **Conversations → Import CSV**, select `benchmark.csv`, choose Gemini and start the analysis. Open **AI evaluation → Compare case outcomes** to inspect individual results. Gemini calls consume quota and may incur charges. Model outputs can vary between runs.
 
 <details>
-<summary><strong>Architecture, repository map and testing</strong></summary>
+<summary><strong>Repository map and test coverage</strong></summary>
 
-The HTML and JavaScript dashboard supports a keyword path and a Gemini path. The public Vercel API uses Upstash Redis for rate limiting. The server validates Gemini's structured response and supporting excerpts. Relay applies classification rules and displays the results for human review.
+The HTML and JavaScript dashboard connects to a Node.js backend. Use [sample.csv](sample.csv) to check the input format before importing your own fictional examples.
 
 | Path | Responsibility |
 |---|---|
@@ -168,6 +205,7 @@ The HTML and JavaScript dashboard supports a keyword path and a Gemini path. The
 | [test.js](test.js) | Automated checks, including simulated quota and storage failures |
 | [benchmark.csv](benchmark.csv) | Synthetic evaluation set |
 | [sample.csv](sample.csv) | Example import format |
+| [.env.example](.env.example) | Local configuration template |
 | [package.json](package.json) | Project scripts |
 | [assets/screenshots](assets/screenshots/) | Product walkthrough images |
 
@@ -178,6 +216,14 @@ The test suite covers CSV handling, saved labels, scoring, evidence checks, hand
 ## Privacy and limitations
 
 Use fictional or anonymised transcripts. Gemini analysis sends submitted text to Google. Workspace history stays in the current browser and can be lost if site data is cleared. Relay cannot independently verify that a refund, delivery or transfer actually occurred. Review excerpts against the original transcript before acting on a flag.
+
+## Roadmap
+
+| Priority | Next step | Why this comes next |
+|---|---|---|
+| Now | Complete the two pending cases and freeze the regression set. | Keep version comparisons consistent. |
+| Next | Test unseen English and Hinglish examples, including negation and indirect requests. | Check where the current phrase rules break before expanding use. |
+| Then | Pilot one support queue with access-controlled routing data. | Verify real handoffs and measure reviewer effort before building a shared workspace. |
 
 ---
 
