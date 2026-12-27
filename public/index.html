@@ -76,15 +76,29 @@ function priorities(){
  page.innerHTML+='<section class=focus><h2>Recommended reviews</h2><p>Ranked by chat count. Groups may overlap.</p>'+sorted.map(a=>'<hr><b>'+a.title+' · '+a.ids.length+'</b><p>'+a.desc+'</p><button onclick="review('+a.ids[0]+')">Inspect example →</button>').join('')+(!sorted.length?'No review signals yet.':'')+'</section>'
 }
 const norm=t=>t.replace(/\s+/g,' ').trim()
+// Published snapshot reconstructed from the documented 20/20 agreement.
+// Keep it separate from visitor predictions, human decisions and exports.
+const reportedV3=[
+ 'Resolved','Unresolved','Transferred','Unclear','Unresolved',
+ 'Resolved','Unclear','Transferred','Unresolved','Resolved',
+ 'Unresolved','Resolved','Transferred','Unclear','Unresolved',
+ 'Resolved','Transferred','Unclear','Unresolved','Transferred'
+]
 function comparison(){
- const table=bench.map(([t,claude,old],i)=>{
- let fresh=mine.find(x=>x.version===3&&x.engine==='Gemini'&&norm(x.t)===norm(t))
- return {i,t,claude,old,fresh}
- })
- let fresh=table.filter(r=>r.fresh),matches=fresh.filter(r=>r.fresh.out===r.claude).length
- page.innerHTML+='<section class=focus><h2>Gemini × Claude · 20 synthetic cases</h2><p>Fixed V2 baseline · '+table.filter(r=>r.old===r.claude).length+'/20 agree. Latest V3 workspace results · '+matches+'/'+fresh.length+' agree ('+pct(matches,fresh.length)+'). Includes V3 rules. Agreement is not accuracy.</p><details><summary>Compare case outcomes</summary><div style="overflow:auto"><table><tr><th>Case</th><th>Claude</th><th>V2</th><th>V3</th></tr>'+table.map(({i,t,claude,old,fresh})=>'<tr><td>'+(i+1)+' · '+esc(t.split('\n')[0].slice(10))+'</td><td>'+claude+'</td><td>'+(old!==claude?'<mark>'+old+'</mark>':old)+'</td><td>'+(fresh?'<button onclick="review('+data.indexOf(fresh)+')">'+fresh.out+'</button>':'—')+'</td></tr>').join('')+'</table></div></details></section>'
+ const personal=!!dataset.selectedIndex
+ const list=bench.map(([t,ref,old],i)=>({t,ref,old,v3:reportedV3[i],fresh:personal?mine.find(x=>x.version===3&&x.engine==='Gemini'&&norm(x.t)===norm(t)):null}))
+ const n=list.length,baseline=list.filter(r=>r.old===r.ref).length,matched=list.filter(r=>r.v3===r.ref).length
+ const localRuns=list.filter(r=>r.fresh),hits=localRuns.filter(r=>r.fresh.out===r.ref).length
+ const localText=!personal?'':localRuns.length?'Your V3 runs · '+hits+'/'+localRuns.length+' agree ('+pct(hits,localRuns.length)+'). '+localRuns.length+' of '+n+' cases tested in this browser.':'No matching V3 benchmark runs saved in this browser. Your other chats are separate.'
+ page.innerHTML+='<section class=focus><h2>Published benchmark · '+n+' synthetic chats</h2>'+
+ '<p>Agreement with fixed Claude labels · <b>V2 '+baseline+'/'+n+' ('+pct(baseline,n)+') → V3 '+matched+'/'+n+' ('+pct(matched,n)+')</b></p>'+
+ '<p>Case 11 changed. The customer accepted help, but the bot never confirmed a transfer had started. V3 left the issue unresolved.</p>'+
+ '<details><summary>Inspect Case 11</summary><pre style="white-space:pre-wrap">'+esc(bench[10][0])+'</pre></details>'+
+ '<p style="margin-top:12px">Historical V3 labels reconstructed from the <a href="https://github.com/shreyarai-15/relay-ai#benchmark-results" target="_blank" rel="noopener">published results</a>. These development cases do not measure accuracy on new chats. No live API calls.</p>'+
+ (personal?'<p>'+localText+'</p>':'')+
+ '<details open><summary>Compare case outcomes</summary><div style="overflow:auto"><table><tr><th>Case · expand for transcript</th><th>Claude</th><th>V2</th><th>Published V3</th>'+(personal&&localRuns.length?'<th>Your V3</th>':'')+'</tr>'+
+ list.map(({t,ref,old,v3,fresh},i)=>'<tr><td><details><summary>'+(i+1)+' · '+esc(t.split('\n')[0].slice(10))+'</summary><div style="white-space:pre-wrap">'+esc(t)+'</div></details></td><td>'+ref+'</td><td>'+(old===ref?old:'<mark>'+old+'</mark>')+'</td><td>'+badge(v3)+'</td>'+(personal&&localRuns.length?'<td>'+(fresh?'<button onclick="review('+data.indexOf(fresh)+')">'+esc(fresh.out)+'</button>':'—')+'</td>':'')+'</tr>').join('')+'</table></div></details></section>'
 }
-
 function local(t){
  let x=rules(t)
  return assess({...x,empathyNeeded:x.tone==='Negative',cause:x.out==='Resolved'?'No failure':x.reason||'Needs investigation'})
@@ -104,7 +118,14 @@ function go(i){
  page.innerHTML='<h1>'+pages[i]+'</h1><p>'+(dataset.selectedIndex?'Stored in this browser · Use anonymised chats only.':'Fictional conversations · Keyword baseline · No API calls')+'</p>'
  if(!i)overview()
  if(i===2){priorities();failures()}
- if(i===3){evaluation();if(dataset.selectedIndex)comparison();else page.innerHTML+="<p>Select My workspace to compare Gemini and Claude.</p>"}
+ if(i===3){
+ page.innerHTML='<h1>AI evaluation</h1>'
+ comparison()
+ if(!dataset.selectedIndex){page.innerHTML+='<p>Select My workspace to review your own Gemini chats. Export CSV downloads only the selected dataset.</p>';return}
+ page.innerHTML+='<h2>Your Gemini reviews · this browser</h2>'
+ evaluation()
+}
+if(i===0)page.innerHTML+='<button onclick="go(3)">View published V2 vs V3 benchmark →</button>'
  page.innerHTML+='<section><div class=row><h2>'+(i===0?'Recent conversations':'Review queue')+'</h2><button onclick="edit(null,true)">↑ Import CSV</button></div><div class=row><input id=searchbox placeholder="Search chats" oninput="queue()"><select id=outcome onchange="queue()">'+opts(['All outcomes',...outcomes,'Sales risk','Needs review'])+'</select><select id=category onchange="queue()">'+opts(['All causes',...new Set(data.map(x=>x.cause))])+'</select></div><div id=rows></div></section>'
  if(dataset.selectedIndex)page.innerHTML+='<br><button onclick="clearMine()">Clear workspace</button>'
  queue()
@@ -220,5 +241,5 @@ function download(){
  let el=document.createElement('a');el.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));el.download='relay-reviews.csv';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),2000)
 }
 if(mine.length)dataset.selectedIndex=1
-go(0)
+go(globalThis.location?.hash==='#benchmark'?3:0)
 </script></html>
